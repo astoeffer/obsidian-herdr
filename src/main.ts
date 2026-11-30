@@ -440,6 +440,8 @@ export default class HerdrPlugin extends Plugin implements HerdrSettingsHost {
         item.setTitle("Make read only for agents").onClick(() => {
           void revokeAgentEdits(this.app, this.settings, (patch) => this.saveAndApplySettings(patch), state.pattern).catch(report);
         });
+      } else if (state.kind === "unlistable") {
+        item.setTitle("Agent edit limit: rename folder first (comma or '*' in name)").setDisabled(true);
       } else if (state.kind === "covered") {
         item.setTitle(`Agents may edit this folder (via '${state.pattern}')`).setDisabled(true);
       } else {

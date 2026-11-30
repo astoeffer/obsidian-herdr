@@ -1,5 +1,10 @@
 import { type App, FuzzySuggestModal, Notice, TFolder } from "obsidian";
-import { addWriteFolder, parseWriteScope, removeWriteFolder } from "../domain/path-guard";
+import {
+  addWriteFolder,
+  normalizeFolderPath,
+  parseWriteScope,
+  removeWriteFolder,
+} from "../domain/path-guard";
 import type { HerdrPluginSettings } from "../domain/types";
 import { confirmAction } from "./modals";
 
@@ -15,7 +20,9 @@ export function listWritableFolderCandidates(app: App, scope: readonly string[])
       if (!folder.path || folder.path === "/") return false;
       const segments = folder.path.split("/");
       if (segments.some((seg) => seg.startsWith(".") || seg === configDir)) return false;
-      return !scope.includes(folder.path);
+      // Names with a comma, line break or a "*" folder cannot be stored in the list safely.
+      const normalized = normalizeFolderPath(folder.path);
+      return normalized !== null && !scope.includes(normalized);
     })
     .sort((a, b) => a.path.localeCompare(b.path));
 }

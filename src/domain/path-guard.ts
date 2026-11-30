@@ -264,18 +264,43 @@ export function assertInWriteScope(relPath: string, scope: readonly string[]): v
   );
 }
 
+/**
+ * Normalizes a real vault folder path (from the folder picker or file menu) without the
+ * settings-text parser, so a comma or line break in a folder name cannot split it into
+ * several entries. Returns null for folders that cannot be listed safely: names with a
+ * comma or line break, a `*` folder (it would act as a wildcard), `..`, or nothing left.
+ */
+export function normalizeFolderPath(folder: string): string | null {
+  if (typeof folder !== "string" || /[,\r\n]/.test(folder)) {
+    return null;
+  }
+  const segments = folder
+    .replace(/\\/g, "/")
+    .split("/")
+    .map((seg) => seg.trim())
+    .filter((seg) => seg.length > 0 && seg !== ".");
+  if (segments.length === 0 || segments.some((seg) => seg === ".." || seg === "*")) {
+    return null;
+  }
+  return segments.join("/");
+}
+
 /** How a vault folder relates to the write scope, for menus and the Vault tab. */
 export type FolderWriteState =
   | { kind: "whole-vault" }
   | { kind: "listed"; pattern: string }
   | { kind: "covered"; pattern: string }
-  | { kind: "read-only" };
+  | { kind: "read-only" }
+  | { kind: "unlistable" };
 
 export function folderWriteState(folder: string, scope: readonly string[]): FolderWriteState {
+  const normalized = normalizeFolderPath(folder);
+  if (normalized === null) {
+    return { kind: "unlistable" };
+  }
   if (scope.length === 0) {
     return { kind: "whole-vault" };
   }
-  const normalized = parseWriteScope(folder)[0] ?? "";
   if (scope.includes(normalized)) {
     return { kind: "listed", pattern: normalized };
   }
@@ -285,20 +310,30 @@ export function folderWriteState(folder: string, scope: readonly string[]): Fold
   return covering ? { kind: "covered", pattern: covering } : { kind: "read-only" };
 }
 
-/** Returns the setting text with `folder` added, keeping existing entries and their order. */
+/**
+ * Returns the setting text with the real folder `folder` added. Throws when the folder
+ * name cannot be stored safely in the comma separated list.
+ */
 export function addWriteFolder(raw: string, folder: string): string {
+  const entry = normalizeFolderPath(folder);
+  if (entry === null) {
+    throw new Error(
+      `'${folder}' cannot be added: folder names with a comma or line break, or a folder named '*', would change the list's meaning. Rename the folder first.`
+    );
+  }
   const scope = parseWriteScope(raw);
-  for (const entry of parseWriteScope(folder)) {
-    if (!scope.includes(entry)) {
-      scope.push(entry);
-    }
+  if (!scope.includes(entry)) {
+    scope.push(entry);
   }
   return scope.join(", ");
 }
 
-/** Returns the setting text without `pattern`. An empty result means the whole vault is writable. */
+/**
+ * Returns the setting text without `pattern`, an entry as shown in the list.
+ * An empty result means the whole vault is writable.
+ */
 export function removeWriteFolder(raw: string, pattern: string): string {
-  const target = parseWriteScope(pattern)[0] ?? "";
+  const target = pattern.trim().replace(/^\/+|\/+$/g, "");
   return parseWriteScope(raw)
     .filter((entry) => entry !== target)
     .join(", ");

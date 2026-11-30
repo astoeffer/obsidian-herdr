@@ -358,4 +358,19 @@ describe("Write scope: limit note edits to folders", () => {
     await tick();
     assert.deepEqual(updates, ["KI-Output"]);
   });
+
+  it("never splits a real folder name into several list entries", () => {
+    // A folder an agent may create inside its scope must not grant access elsewhere.
+    assert.throws(() => addWriteFolder("KI-Output", "KI-Output/a, Konzepte"), /cannot be added/);
+    assert.throws(() => addWriteFolder("", "Notes\nPrivate"), /cannot be added/);
+    assert.throws(() => addWriteFolder("", "Notes/*"), /cannot be added/);
+    assert.equal(addWriteFolder("", "Notes/*draft"), "Notes/*draft");
+    assert.deepEqual(folderWriteState("KI-Output/a, Konzepte", ["KI-Output"]), { kind: "unlistable" });
+    assert.deepEqual(folderWriteState("Notes/*", []), { kind: "unlistable" });
+    const app = fakeFolderApp(["Notes", "Evil, Konzepte", "Notes/*", "Notes/Line\nBreak"]);
+    assert.deepEqual(
+      listWritableFolderCandidates(app, []).map((f) => f.path),
+      ["Notes"]
+    );
+  });
 });
