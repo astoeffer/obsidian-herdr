@@ -5,14 +5,39 @@ import { describe, it } from "node:test";
 import type { App } from "obsidian";
 import { BridgeRpcError, VaultOpsService } from "../src/bridge/vault-ops";
 import {
+  addWriteFolder,
   assertInWriteScope,
+  folderWriteState,
   isInWriteScope,
   parseWriteScope,
+  removeWriteFolder,
   VaultPathGuardError,
 } from "../src/domain/path-guard";
-import { DEFAULT_SETTINGS, migrateSettings } from "../src/domain/types";
+import { DEFAULT_SETTINGS, migrateSettings, type HerdrPluginSettings } from "../src/domain/types";
+import { renderWritableFolders } from "../src/ui/dashboard/vault-tab";
+import { listWritableFolderCandidates, WriteFolderSuggestModal } from "../src/ui/write-scope-actions";
+import { createFakeDomEnvironment, findAllNodes, type FakeDomNode } from "./helpers/fake-dom";
 import { makeShortTmpDir } from "./helpers/portable";
-import { createMockObsidianApp } from "./obsidian-mock";
+import {
+  __mockModals,
+  createMockObsidianApp,
+  resetObsidianUiMocks,
+  TFile,
+  TFolder,
+} from "./obsidian-mock";
+
+const tick = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+function buttonsWithText(root: FakeDomNode, text: string): FakeDomNode[] {
+  return findAllNodes(root, (n) => n.tagName === "BUTTON" && n.textContent === text);
+}
+
+function fakeFolderApp(paths: string[]): App {
+  const items = [...paths.map((p) => new TFolder(p)), new TFile("Notes/a.md", 1)];
+  return {
+    vault: { configDir: ".obsidian", getAllLoadedFiles: () => items },
+  } as unknown as App;
+}
 
 function isScopeError(err: unknown): boolean {
   return err instanceof BridgeRpcError && err.code === "write_scope_forbidden";
@@ -214,5 +239,123 @@ describe("Write scope: limit note edits to folders", () => {
     } finally {
       fs.rmSync(vaultRoot, { recursive: true, force: true });
     }
+  });
+
+  it("adds and removes folders and describes a folder's state for menus", () => {
+    assert.equal(addWriteFolder("", "Notes/"), "Notes");
+    assert.equal(addWriteFolder("KI-Output", "Notes"), "KI-Output, Notes");
+    assert.equal(addWriteFolder("KI-Output, Notes", "Notes"), "KI-Output, Notes");
+    assert.equal(removeWriteFolder("KI-Output, Notes", "Notes/"), "KI-Output");
+    assert.equal(removeWriteFolder("KI-Output", "KI-Output"), "");
+
+    const scope = ["KI-Output", "Seminare/*/01_Outputs"];
+    assert.deepEqual(folderWriteState("Notes", []), { kind: "whole-vault" });
+    assert.deepEqual(folderWriteState("KI-Output", scope), { kind: "listed", pattern: "KI-Output" });
+    assert.deepEqual(folderWriteState("KI-Output/Bilder", scope), {
+      kind: "covered",
+      pattern: "KI-Output",
+    });
+    assert.deepEqual(folderWriteState("Seminare/Kurs-A/01_Outputs", scope), {
+      kind: "covered",
+      pattern: "Seminare/*/01_Outputs",
+    });
+    assert.deepEqual(folderWriteState("Seminare/Kurs-A", scope), { kind: "read-only" });
+  });
+
+  it("offers only visible, not yet listed folders in the folder picker", () => {
+    const app = fakeFolderApp(["/", "KI-Output", "Notes", ".obsidian", "Notes/.hidden", "Archive"]);
+    const names = listWritableFolderCandidates(app, ["KI-Output"]).map((f) => f.path);
+    assert.deepEqual(names, ["Archive", "Notes"]);
+  });
+
+  it("logs refused writes as outside the allowed folders", async () => {
+    const vaultRoot = makeShortTmpDir("herdr-scope-log-");
+    try {
+      const ops = new VaultOpsService({
+        app: createMockObsidianApp(vaultRoot) as unknown as App,
+        getPermissionMode: () => "read-write",
+        getAllowHiddenReads: () => false,
+        getWriteScope: () => ["KI-Output"],
+      });
+      await assert.rejects(
+        () => ops.dispatch("vault.create_note", { path: "Notes/x.md", content: "x" }, "agent"),
+        isScopeError
+      );
+      const last = ops.getAuditLog().find((e) => !e.allowed);
+      assert.ok(last?.summary.startsWith("Blocked write outside allowed folders:"));
+    } finally {
+      fs.rmSync(vaultRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("Vault tab: adds a folder via the picker, confirming the first limit", async () => {
+    resetObsidianUiMocks();
+    let settings: HerdrPluginSettings = { ...DEFAULT_SETTINGS, writeFolders: "" };
+    const updates: string[] = [];
+    const host = {
+      app: fakeFolderApp(["KI-Output", "Notes"]),
+      getSettings: () => settings,
+      updateSettings: (patch: Partial<HerdrPluginSettings>) => {
+        settings = { ...settings, ...patch };
+        updates.push(settings.writeFolders);
+        return Promise.resolve();
+      },
+    };
+    const parent = createFakeDomEnvironment().createNode("div");
+    renderWritableFolders(host as never, parent as never);
+    assert.ok(findAllNodes(parent, (n) => n.textContent.startsWith("Whole vault.")).length === 1);
+
+    buttonsWithText(parent, "Add folder")[0].click();
+    const picker = __mockModals.find((m) => m instanceof WriteFolderSuggestModal) as
+      | WriteFolderSuggestModal
+      | undefined;
+    assert.ok(picker);
+    assert.deepEqual(
+      picker.getItems().map((f) => f.path),
+      ["KI-Output", "Notes"]
+    );
+    picker.onChooseItem(picker.getItems()[0]);
+    await tick();
+    const confirm = __mockModals[__mockModals.length - 1];
+    buttonsWithText(confirm.contentEl as never, "Limit edits")[0].click();
+    await tick();
+    assert.deepEqual(updates, ["KI-Output"]);
+  });
+
+  it("Vault tab: removes folders, and asks before removing the last one", async () => {
+    resetObsidianUiMocks();
+    let settings: HerdrPluginSettings = { ...DEFAULT_SETTINGS, writeFolders: "KI-Output, Notes" };
+    const updates: string[] = [];
+    const host = {
+      app: fakeFolderApp(["KI-Output", "Notes"]),
+      getSettings: () => settings,
+      updateSettings: (patch: Partial<HerdrPluginSettings>) => {
+        settings = { ...settings, ...patch };
+        updates.push(settings.writeFolders);
+        return Promise.resolve();
+      },
+    };
+    const parent = createFakeDomEnvironment().createNode("div");
+    renderWritableFolders(host as never, parent as never);
+    const rows = findAllNodes(parent, (n) => n.classList.contains("herdr-mc-write-scope-path"));
+    assert.deepEqual(
+      rows.map((r) => r.textContent),
+      ["KI-Output", "Notes"]
+    );
+
+    buttonsWithText(parent, "×")[1].click();
+    await tick();
+    assert.deepEqual(updates, ["KI-Output"]);
+    assert.equal(__mockModals.length, 0);
+
+    const again = createFakeDomEnvironment().createNode("div");
+    renderWritableFolders(host as never, again as never);
+    buttonsWithText(again, "×")[0].click();
+    await tick();
+    const confirm = __mockModals[__mockModals.length - 1];
+    const cancel = buttonsWithText(confirm.contentEl as never, "Cancel")[0];
+    cancel.click();
+    await tick();
+    assert.deepEqual(updates, ["KI-Output"]);
   });
 });

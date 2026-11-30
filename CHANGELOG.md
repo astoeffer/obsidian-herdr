@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- New setting **Limit note edits to folders**: agents can still read the whole vault, but the bridge only lets them create, edit, rename, trash or insert into notes inside the listed folders (commas or new lines, `*` for one folder level). Writes elsewhere fail with `write_scope_forbidden` and are logged. `vault.info` reports the scope as `writeScope`, and the Vault tab shows it under the access level. Empty keeps today's behaviour.
+- New setting **Limit note edits to folders**: agents can still read the whole vault, but the bridge only lets them create, edit, rename, trash or insert into notes inside the listed folders (commas or new lines, `*` for one folder level). Writes elsewhere fail with `write_scope_forbidden` and are logged. `vault.info` reports the scope as `writeScope`. Manage it in the Vault tab under **Writable folders** (folder picker, remove button) or from a folder's right-click menu; the text field in Settings also takes patterns. Adding the first folder and removing the last one ask for confirmation. Empty keeps today's behaviour.
+- Refused writes outside the folders show up in the activity log as "Blocked write outside allowed folders".
 
 ## 0.3.2 (2026-11-23)
 

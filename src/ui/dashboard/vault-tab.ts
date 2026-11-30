@@ -10,6 +10,12 @@ import {
   type DashboardTabHost,
 } from "./types";
 import { parseWriteScope } from "../../domain/path-guard";
+import {
+  WriteFolderSuggestModal,
+  allowAgentEdits,
+  listWritableFolderCandidates,
+  revokeAgentEdits,
+} from "../write-scope-actions";
 
 export function renderVaultTab(
   host: DashboardTabHost,
@@ -81,12 +87,8 @@ export function renderVaultTab(
     cls: "herdr-mc-hint",
     text: activeTier.description,
   });
-  const writeScope = parseWriteScope(settings.writeFolders);
-  if (writeScope.length > 0 && (currentMode === "read-write" || currentMode === "full")) {
-    accessSection.createDiv({
-      cls: "herdr-mc-hint",
-      text: `Edits limited to: ${writeScope.join(", ")}`,
-    });
+  if (currentMode === "read-write" || currentMode === "full") {
+    renderWritableFolders(host, accessSection);
   }
 
   const quickBar = accessSection.createDiv({ cls: "herdr-action-row" });
@@ -308,4 +310,58 @@ export function renderVaultTab(
         });
     });
   }
+}
+
+/** "Writable folders": the folders agents may change, with add and remove controls. */
+export function renderWritableFolders(host: DashboardTabHost, parent: HTMLElement): void {
+  const settings = host.getSettings();
+  const scope = parseWriteScope(settings.writeFolders);
+  const box = parent.createDiv({ cls: "herdr-mc-write-scope" });
+  box.createDiv({ cls: "herdr-mc-subtitle", text: "Writable folders" });
+
+  const report = (err: unknown): void => {
+    new Notice(err instanceof Error ? err.message : String(err));
+  };
+
+  if (scope.length === 0) {
+    box.createDiv({
+      cls: "herdr-mc-hint",
+      text: "Whole vault. Add a folder to limit edits to it; everything else becomes read only for agents.",
+    });
+  } else {
+    const list = box.createEl("ul", {
+      cls: "herdr-mc-write-scope-list",
+      attr: { "aria-label": "Folders agents may edit" },
+    });
+    for (const pattern of scope) {
+      const row = list.createEl("li", { cls: "herdr-mc-write-scope-row" });
+      row.createSpan({ cls: "herdr-mc-write-scope-path", text: pattern });
+      const remove = row.createEl("button", {
+        text: "×",
+        cls: "herdr-btn-compact herdr-mc-write-scope-remove",
+        attr: { type: "button", "aria-label": `Make '${pattern}' read only for agents` },
+      });
+      remove.addEventListener("click", () => {
+        void revokeAgentEdits(host.app, host.getSettings(), host.updateSettings, pattern).catch(report);
+      });
+    }
+    box.createDiv({ cls: "herdr-mc-hint", text: "Everything else: read only for agents." });
+  }
+
+  const actions = box.createDiv({ cls: "herdr-action-row" });
+  const add = actions.createEl("button", {
+    text: "Add folder",
+    cls: "herdr-btn-compact",
+    attr: { type: "button" },
+  });
+  add.addEventListener("click", () => {
+    const candidates = listWritableFolderCandidates(host.app, scope);
+    if (candidates.length === 0) {
+      new Notice("No other folders to add.");
+      return;
+    }
+    new WriteFolderSuggestModal(host.app, candidates, (folder) => {
+      void allowAgentEdits(host.app, host.getSettings(), host.updateSettings, folder.path).catch(report);
+    }).open();
+  });
 }

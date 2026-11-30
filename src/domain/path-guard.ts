@@ -263,3 +263,43 @@ export function assertInWriteScope(relPath: string, scope: readonly string[]): v
     `Writing to '${relPath || "(no file)"}' is outside the folders agents may change: ${scope.join(", ")}.`
   );
 }
+
+/** How a vault folder relates to the write scope, for menus and the Vault tab. */
+export type FolderWriteState =
+  | { kind: "whole-vault" }
+  | { kind: "listed"; pattern: string }
+  | { kind: "covered"; pattern: string }
+  | { kind: "read-only" };
+
+export function folderWriteState(folder: string, scope: readonly string[]): FolderWriteState {
+  if (scope.length === 0) {
+    return { kind: "whole-vault" };
+  }
+  const normalized = parseWriteScope(folder)[0] ?? "";
+  if (scope.includes(normalized)) {
+    return { kind: "listed", pattern: normalized };
+  }
+  // A note path inside the folder tells us whether a pattern covers the whole folder.
+  const probe = `${normalized}/x`;
+  const covering = scope.find((pattern) => isInWriteScope(probe, [pattern]));
+  return covering ? { kind: "covered", pattern: covering } : { kind: "read-only" };
+}
+
+/** Returns the setting text with `folder` added, keeping existing entries and their order. */
+export function addWriteFolder(raw: string, folder: string): string {
+  const scope = parseWriteScope(raw);
+  for (const entry of parseWriteScope(folder)) {
+    if (!scope.includes(entry)) {
+      scope.push(entry);
+    }
+  }
+  return scope.join(", ");
+}
+
+/** Returns the setting text without `pattern`. An empty result means the whole vault is writable. */
+export function removeWriteFolder(raw: string, pattern: string): string {
+  const target = parseWriteScope(pattern)[0] ?? "";
+  return parseWriteScope(raw)
+    .filter((entry) => entry !== target)
+    .join(", ");
+}

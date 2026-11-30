@@ -1,6 +1,7 @@
 import * as path from "node:path";
 import {
   MarkdownView,
+  type Menu,
   Notice,
   Plugin,
   TFile,
@@ -14,6 +15,7 @@ import {
   type HerdrPluginSettings,
   type TerminalProfile,
 } from "./domain/types";
+import { folderWriteState, parseWriteScope } from "./domain/path-guard";
 import { HerdrCoordinator } from "./services/herdr-coordinator";
 import { HerdrBasesView, VIEW_TYPE_HERDR_BASES } from "./ui/bases-view";
 import { HerdrDashboardView, VIEW_TYPE_HERDR_DASHBOARD } from "./ui/dashboard-view";
@@ -26,6 +28,7 @@ import {
   confirmAction,
 } from "./ui/modals";
 import { HerdrSettingTab, type HerdrSettingsHost } from "./ui/settings-tab";
+import { allowAgentEdits, revokeAgentEdits } from "./ui/write-scope-actions";
 import {
   HerdrTerminalView,
   VIEW_TYPE_HERDR_TERMINAL,
@@ -420,6 +423,35 @@ export default class HerdrPlugin extends Plugin implements HerdrSettingsHost {
     });
   }
 
+  /** Folder menu entry that adds the folder to, or removes it from, the agents' write scope. */
+  private addWriteScopeMenuItem(menu: Menu, folder: TFolder): void {
+    const segments = folder.path.split("/");
+    if (segments.some((seg) => seg.startsWith(".") || seg === this.app.vault.configDir)) {
+      return;
+    }
+    const scope = parseWriteScope(this.settings.writeFolders);
+    const state = folderWriteState(folder.path, scope);
+    const report = (err: unknown): void => {
+      new Notice(err instanceof Error ? err.message : String(err));
+    };
+    menu.addItem((item) => {
+      item.setIcon("folder-pen");
+      if (state.kind === "listed") {
+        item.setTitle("Make read only for agents").onClick(() => {
+          void revokeAgentEdits(this.app, this.settings, (patch) => this.saveAndApplySettings(patch), state.pattern).catch(report);
+        });
+      } else if (state.kind === "covered") {
+        item.setTitle(`Agents may edit this folder (via '${state.pattern}')`).setDisabled(true);
+      } else {
+        item
+          .setTitle(state.kind === "whole-vault" ? "Limit agent edits to this folder" : "Allow agents to edit this folder")
+          .onClick(() => {
+            void allowAgentEdits(this.app, this.settings, (patch) => this.saveAndApplySettings(patch), folder.path).catch(report);
+          });
+      }
+    });
+  }
+
   private registerContextMenus(): void {
     this.registerEvent(
       this.app.workspace.on("file-menu", (menu, abstractFile) => {
@@ -440,6 +472,9 @@ export default class HerdrPlugin extends Plugin implements HerdrSettingsHost {
                   });
               });
           });
+        }
+        if (abstractFile instanceof TFolder && abstractFile.path && abstractFile.path !== "/") {
+          this.addWriteScopeMenuItem(menu, abstractFile);
         }
         if (abstractFile instanceof TFolder || abstractFile instanceof TFile) {
           menu.addItem((item) => {

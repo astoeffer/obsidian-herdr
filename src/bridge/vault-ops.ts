@@ -189,7 +189,10 @@ export class VaultOpsService {
           caller,
           targetPath: targetHint,
           allowed: false,
-          summary: `Blocked unsafe path: ${err.message}`,
+          summary:
+            err.code === "write_scope_forbidden"
+              ? `Blocked write outside allowed folders: ${err.message}`
+              : `Blocked unsafe path: ${err.message}`,
         });
         throw new BridgeRpcError(err.code, err.message);
       }
