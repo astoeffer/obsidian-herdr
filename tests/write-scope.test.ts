@@ -203,6 +203,14 @@ describe("Write scope: limit note edits to folders", () => {
       openPath = "KI-Output/Inside.md";
       await ops.dispatch("editor.insert_at_cursor", { text: "yes" }, "agent");
       assert.equal(inserted, "yes");
+
+      // UI control typing into a note goes through captureUiMutation.
+      await assert.rejects(
+        async () => ops.captureUiMutation({ notePath: "Notes/Outside.md" } as never),
+        isScopeError
+      );
+      const allowed = await ops.captureUiMutation({ notePath: "KI-Output/Inside.md" } as never);
+      assert.equal(typeof allowed, "function");
     } finally {
       fs.rmSync(vaultRoot, { recursive: true, force: true });
     }

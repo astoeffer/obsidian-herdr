@@ -659,6 +659,15 @@ export class VaultOpsService {
     if (!notePath) {
       return () => undefined;
     }
+    // UI typing into a note is a write too: keep it inside the configured folders.
+    try {
+      assertInWriteScope(normalizePath(notePath), this.getWriteScope());
+    } catch (err) {
+      if (err instanceof VaultPathGuardError) {
+        throw new BridgeRpcError(err.code, err.message);
+      }
+      throw err;
+    }
     const suppliedView = context.targetView;
     if (suppliedView !== undefined && !(suppliedView instanceof MarkdownView)) {
       throw new BridgeRpcError(

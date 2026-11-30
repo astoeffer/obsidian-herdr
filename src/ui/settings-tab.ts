@@ -303,7 +303,7 @@ export class HerdrSettingTab extends PluginSettingTab {
           },
           {
             name: "Limit note edits to folders",
-            desc: "Optional. Vault-relative folders agents may change, separated by commas or new lines; * matches one folder level (Seminare/*/Outputs). Empty allows the whole vault. Applies to note writes, renames, trash and editor inserts; Full control can still run Obsidian commands.",
+            desc: "Optional. Vault-relative folders agents may change, separated by commas or new lines; * matches one folder level (Seminare/*/Outputs). Empty allows the whole vault. Applies to note writes, renames, trash, editor inserts and UI typing into notes; Full control can still run Obsidian commands.",
             control: {
               type: "text",
               key: "writeFolders",
