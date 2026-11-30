@@ -36,6 +36,7 @@ import { HerdrCliClient } from "../herdr/cli-client";
 import { evaluateHerdrProtocol, HerdrSocketClient } from "../herdr/socket-client";
 import { resolveDefaultShell } from "../terminal/pty-host";
 import { ObsidianUiAdapter } from "./obsidian-ui-adapter";
+import { parseWriteScope } from "../domain/path-guard";
 
 export function formatSpawnAbortNotice(agentName: string, err: unknown): string {
   if (err instanceof Error && err.message.trim()) {
@@ -156,6 +157,7 @@ export class HerdrCoordinator {
           ? this.getSettings().vaultPermissionMode
           : "off",
       getAllowHiddenReads: () => this.getSettings().allowHiddenConfigReads,
+      getWriteScope: () => parseWriteScope(this.getSettings().writeFolders),
       uiControl: this.uiControl,
       getAllowUiControl: () => this.getSettings().allowUiControl,
       getAllowUiInProtectedAreas: () => this.getSettings().allowUiInProtectedAreas,

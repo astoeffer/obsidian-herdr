@@ -17,6 +17,7 @@ import {
 } from "../control/ui-control";
 import { commitCanvasCardModel, findCanvasCardNode } from "../control/nested-editors";
 import {
+  assertInWriteScope,
   assertNoSymlinkEscape,
   guardVaultRelativePath,
   VaultPathGuardError,
@@ -63,6 +64,8 @@ export interface VaultOpsOptions {
   app: App;
   getPermissionMode: () => VaultPermissionMode;
   getAllowHiddenReads: () => boolean;
+  /** Folder patterns agents may write to; empty = whole vault. */
+  getWriteScope?: () => readonly string[];
   uiControl?: UiControlService | null;
   getAllowUiControl?: () => boolean;
   getAllowUiInProtectedAreas?: () => boolean;
@@ -84,6 +87,7 @@ export class VaultOpsService {
   private readonly app: App;
   private readonly getPermissionMode: () => VaultPermissionMode;
   private readonly getAllowHiddenReads: () => boolean;
+  private readonly getWriteScope: () => readonly string[];
   private readonly uiControl: UiControlService | null;
   private readonly getAllowUiControl: () => boolean;
   private readonly getAllowUiInProtectedAreas: () => boolean;
@@ -106,6 +110,7 @@ export class VaultOpsService {
     this.app = options.app;
     this.getPermissionMode = options.getPermissionMode;
     this.getAllowHiddenReads = options.getAllowHiddenReads;
+    this.getWriteScope = options.getWriteScope ?? (() => []);
     this.uiControl = options.uiControl ?? null;
     this.getAllowUiControl = options.getAllowUiControl ?? (() => false);
     this.getAllowUiInProtectedAreas = options.getAllowUiInProtectedAreas ?? (() => false);
@@ -970,11 +975,19 @@ export class VaultOpsService {
       isWrite,
     });
     const normalized = normalizePath(validated);
+    if (isWrite) {
+      assertInWriteScope(normalized, this.getWriteScope());
+    }
     const vaultBase = this.getVaultBasePath();
     if (vaultBase) {
       assertNoSymlinkEscape(vaultBase, normalized);
     }
     return normalized;
+  }
+
+  /** Editor methods change the open note directly, so they check its path against the write scope. */
+  private assertEditorInWriteScope(mdView: MarkdownView): void {
+    assertInWriteScope(mdView.file?.path ?? "", this.getWriteScope());
   }
 
   private isExcluded(relPath: string, explicitFolderPrefix = ""): boolean {
@@ -1035,6 +1048,7 @@ export class VaultOpsService {
           totalFileCount: allFiles.length,
           activeNote: activeFile ? activeFile.path : null,
           permissionMode: this.getPermissionMode(),
+          writeScope: [...this.getWriteScope()],
           uiControl: {
             enabled: this.getAllowUiControl(),
             available: this.uiControl?.isAvailable() ?? false,
@@ -1935,6 +1949,7 @@ export class VaultOpsService {
             "Active Markdown view is in Reading mode; switch to Editing mode first."
           );
         }
+        this.assertEditorInWriteScope(mdView);
         const replacement = asStr(params.text);
         const runReplace = (): { updated: boolean; file: string | null } => {
           const previousContent = mdView.editor.getValue();
@@ -1976,6 +1991,7 @@ export class VaultOpsService {
             "Active Markdown view is in Reading mode; switch to Editing mode first."
           );
         }
+        this.assertEditorInWriteScope(mdView);
         const text = asStr(params.text);
         const runInsert = (): { inserted: boolean; file: string | null; line: number } => {
           const previousContent = mdView.editor.getValue();

@@ -17,6 +17,7 @@ const TEST_FILES = [
   "tests/phase2-3-regressions.test.ts",
   "tests/ui-views.test.ts",
   "tests/release-hardening.test.ts",
+  "tests/write-scope.test.ts",
 ];
 
 const filters = process.argv.slice(2).filter((arg) => arg !== "--");

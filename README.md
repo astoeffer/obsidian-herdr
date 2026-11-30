@@ -70,6 +70,7 @@ Want to look around first? Open the [`demo-vault`](demo-vault) folder as a vault
 
 - Runs on your machine. No network calls, no telemetry, no account, no API keys.
 - You choose what agents may do: Read only, Edit notes or Full control. Turn it off any time.
+- You can limit edits to a few folders, such as an output folder, so agents read the whole vault but change only notes there.
 - The settings folder, `.git` and `.env` files are always off limits.
 - Screenshots stay on your machine in a private folder. Like note text, anything an agent reads or sees goes to that agent's provider, so leave UI control off for windows you would not share.
 
@@ -132,6 +133,8 @@ To connect an MCP client, click **Copy MCP config** in Mission Control, Vault ta
 ### How the bridge is protected
 
 A local socket with owner-only permissions, a random 256-bit token per session, and vault-relative paths only. Writes go through Obsidian's `Vault.process`, `processFrontMatter`, `renameFile` and `trashFile`.
+
+**Limit note edits to folders** (Settings, Vault Control Bridge) narrows writes further. List vault-relative folders separated by commas or new lines, for example `KI-Output, Seminare/*/01_Outputs`; a `*` stands for exactly one folder level. Creating, editing, frontmatter changes, renaming (both the old and the new path), trashing, Canvas edits and editor inserts into the open note are then refused with `write_scope_forbidden` outside those folders, and the refusal is logged. Reading and searching still cover the whole vault, and `vault.info` reports the scope as `writeScope` so agents can see it. Leave the field empty to allow the whole vault, as before. The limit applies to the bridge's note operations: with Full control, agents can still run Obsidian commands, so keep Edit notes when the folder limit matters.
 
 ### Build and test
 

@@ -9,6 +9,7 @@ import {
   wireRovingKeyboardNav,
   type DashboardTabHost,
 } from "./types";
+import { parseWriteScope } from "../../domain/path-guard";
 
 export function renderVaultTab(
   host: DashboardTabHost,
@@ -80,6 +81,13 @@ export function renderVaultTab(
     cls: "herdr-mc-hint",
     text: activeTier.description,
   });
+  const writeScope = parseWriteScope(settings.writeFolders);
+  if (writeScope.length > 0 && (currentMode === "read-write" || currentMode === "full")) {
+    accessSection.createDiv({
+      cls: "herdr-mc-hint",
+      text: `Edits limited to: ${writeScope.join(", ")}`,
+    });
+  }
 
   const quickBar = accessSection.createDiv({ cls: "herdr-action-row" });
   const copyMcpQuick = quickBar.createEl("button", {

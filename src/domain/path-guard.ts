@@ -204,3 +204,62 @@ export function resolveTerminalPathInsideVault(
 
   return { vaultRelPath: posixRel, line, column };
 }
+
+/**
+ * Parses the "write folders" setting: vault-relative folder patterns separated by
+ * commas or new lines. A `*` segment matches exactly one folder level, so the pattern
+ * "Seminare/<star>/Outputs" covers Seminare/Kurs-A/Outputs and Seminare/Kurs-B/Outputs.
+ * Entries that are empty, absolute after trimming, or contain `..` are dropped.
+ * An empty result means "no folder limit".
+ */
+export function parseWriteScope(raw: string): string[] {
+  if (typeof raw !== "string") {
+    return [];
+  }
+  const scope: string[] = [];
+  for (const entry of raw.split(/[,\n]/)) {
+    const segments = entry
+      .trim()
+      .replace(/\\/g, "/")
+      .split("/")
+      .filter((seg) => seg.length > 0 && seg !== ".");
+    if (segments.length === 0 || segments.some((seg) => seg === "..")) {
+      continue;
+    }
+    const pattern = segments.join("/");
+    if (!scope.includes(pattern)) {
+      scope.push(pattern);
+    }
+  }
+  return scope;
+}
+
+/**
+ * True when `relPath` (already normalized by guardVaultRelativePath) lies inside one
+ * of the scope folders. Matching is per path segment, so `Out` does not match `Outbox/a.md`.
+ * An empty scope allows every path.
+ */
+export function isInWriteScope(relPath: string, scope: readonly string[]): boolean {
+  if (scope.length === 0) {
+    return true;
+  }
+  const parts = relPath.split("/").filter(Boolean);
+  return scope.some((pattern) => {
+    const want = pattern.split("/");
+    if (parts.length <= want.length) {
+      return false;
+    }
+    return want.every((seg, i) => seg === "*" || seg === parts[i]);
+  });
+}
+
+/** Throws `write_scope_forbidden` when a write target lies outside the configured folders. */
+export function assertInWriteScope(relPath: string, scope: readonly string[]): void {
+  if (isInWriteScope(relPath, scope)) {
+    return;
+  }
+  throw new VaultPathGuardError(
+    "write_scope_forbidden",
+    `Writing to '${relPath || "(no file)"}' is outside the folders agents may change: ${scope.join(", ")}.`
+  );
+}

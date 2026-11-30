@@ -325,6 +325,8 @@ export interface HerdrPluginSettings {
   profiles: TerminalProfile[];
   vaultBridgeEnabled: boolean;
   vaultPermissionMode: VaultPermissionMode;
+  /** Folders agents may change, comma or newline separated; empty = whole vault. */
+  writeFolders: string;
   allowHiddenConfigReads: boolean;
   allowUiControl: boolean;
   uiTypingSpeed: UiTypingSpeed;
@@ -372,6 +374,7 @@ export const DEFAULT_SETTINGS: HerdrPluginSettings = {
   profiles: DEFAULT_PROFILES,
   vaultBridgeEnabled: true,
   vaultPermissionMode: "read-write",
+  writeFolders: "",
   allowHiddenConfigReads: false,
   allowUiControl: false,
   uiTypingSpeed: "visible",
@@ -463,6 +466,7 @@ export function migrateSettings(raw: unknown): HerdrPluginSettings {
         ? src.vaultBridgeEnabled
         : DEFAULT_SETTINGS.vaultBridgeEnabled,
     vaultPermissionMode: mode,
+    writeFolders: typeof src.writeFolders === "string" ? src.writeFolders.trim() : "",
     allowHiddenConfigReads:
       typeof src.allowHiddenConfigReads === "boolean"
         ? src.allowHiddenConfigReads
