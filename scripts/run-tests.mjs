@@ -18,6 +18,8 @@ const TEST_FILES = [
   "tests/ui-views.test.ts",
   "tests/release-hardening.test.ts",
   "tests/write-scope.test.ts",
+  "tests/key-sequences.test.ts",
+  "tests/xterm-platform.test.ts",
 ];
 
 const filters = process.argv.slice(2).filter((arg) => arg !== "--");

@@ -21,6 +21,7 @@ import {
   type TerminalProfile,
 } from "../domain/types";
 import type { HerdrCoordinator } from "../services/herdr-coordinator";
+import { terminalKeyOverride } from "../terminal/key-sequences";
 import { VaultTerminalLinkProvider } from "../terminal/link-provider";
 import { PtySession, shouldFallbackMissingHerdr } from "../terminal/pty-host";
 import {
@@ -410,7 +411,9 @@ export class HerdrTerminalView extends ItemView {
       fontFamily: resolveTerminalFontFamily(hostEl, settings.terminalFontFamily),
       allowProposedApi: true,
       convertEol: false,
-      macOptionIsMeta: true,
+      // Option must compose characters on macOS: many layouts (German, French,
+      // Nordic) type @ [ ] { } | \ ~ with it. Meta would send ESC + key instead.
+      macOptionIsMeta: false,
       theme: buildObsidianXtermTheme(hostEl),
     });
 
@@ -442,6 +445,14 @@ export class HerdrTerminalView extends ItemView {
     });
 
     term.attachCustomKeyEventHandler((ev: KeyboardEvent) => {
+      const override = terminalKeyOverride(ev);
+      if (override !== null) {
+        if (ev.type === "keydown") {
+          ev.preventDefault();
+          this.pty?.write(override);
+        }
+        return false;
+      }
       if ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && ev.key.toLowerCase() === "f") {
         if (ev.type === "keydown") {
           this.toggleSearchBar(true);

@@ -2,6 +2,7 @@ import { build } from "esbuild";
 import { readdir, readFile } from "node:fs/promises";
 import { builtinModules } from "node:module";
 import * as path from "node:path";
+import { xtermPlatformPlugin } from "./scripts/xterm-platform-patch.mjs";
 
 const RAW_HTML_SINK_RE =
   /(\.\s*(?:innerHTML|outerHTML)\s*=|\binsertAdjacentHTML\s*\(|\bdangerouslySetInnerHTML\b)/;
@@ -41,7 +42,7 @@ const result = await build({
     ".py": "text",
     ".cs": "text",
   },
-  plugins: [rawAssetPlugin],
+  plugins: [rawAssetPlugin, xtermPlatformPlugin],
   banner: {
     js: "/*! Herdr for Obsidian. MIT License, Copyright (c) 2026 Daniel Agrici. Includes the UI control module (src/control), Copyright 2026 Daniel Agrici, licensed under the Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). NOTICE: https://github.com/AgriciDaniel/obsidian-herdr/blob/main/NOTICE */",
   },
